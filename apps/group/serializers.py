@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from apps.group.models import Group, Person, GroupTransaction
+from apps.group.utils import get_owner_display_name
 
 
 class PersonDetailSerializer(serializers.ModelSerializer):
@@ -89,13 +90,7 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
         return names
 
     def _get_owner_name(self, user):
-        full_name = " ".join(
-            filter(
-                None, [getattr(user, "first_name", ""), getattr(user, "last_name", "")]
-            )
-        )
-        name = full_name if full_name.strip() else user.email
-        return name + " (Owner)"
+        return get_owner_display_name(user)
 
     def get_to_person_name(self, obj):
         if obj.to_person:
@@ -171,26 +166,18 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
                     f"{sender_label} cannot send a settlement payment to themselves."
                 )
 
-            # Optional: Check if amount exceeds settlement needed
             # We need current summary for this
             from apps.group.utils import calculate_group_summary
-            from apps.group.models import GroupTransaction
 
             transactions = GroupTransaction.objects.filter(group=group)
             summary = calculate_group_summary(
                 group, transactions, self.context["request"].user
             )
 
-            # Find the sender in member_summary
-            sender_name = None
             if person:
                 sender_name = person.name
             else:
-                user = self.context["request"].user
-                sender_name = " ".join(filter(None, [user.first_name, user.last_name]))
-                if not sender_name.strip():
-                    sender_name = user.email
-                sender_name += " (Owner)"
+                sender_name = get_owner_display_name(self.context["request"].user)
 
             member = next(
                 (m for m in summary["member_summary"] if m["name"] == sender_name), None

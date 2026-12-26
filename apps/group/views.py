@@ -12,7 +12,7 @@ from apps.group.serializers import (
     GroupTransactionSerializer,
 )
 from apps.common.utils import first_error_message, success_response, error_response
-from apps.group.utils import calculate_group_summary
+from apps.group.utils import calculate_group_summary, get_owner_display_name
 
 
 class GroupCreateListView(ListCreateAPIView):
@@ -66,9 +66,6 @@ class GroupRetrieveView(APIView):
             group = Group.objects.get(id=group_id, user=request.user)
         except Group.DoesNotExist:
             return error_response(message="Group not found")
-
-        # Get transactions for the group
-        from apps.group.models import GroupTransaction
 
         transactions = GroupTransaction.objects.filter(group=group)
 
@@ -206,13 +203,7 @@ class PersonCreateListView(ListCreateAPIView):
         queryset = self.get_queryset()
         serializer = self.get_serializer(queryset, many=True)
 
-        # Add owner as a virtual person in the list
-        owner_name = " ".join(
-            filter(None, [request.user.first_name, request.user.last_name])
-        )
-        if not owner_name.strip():
-            owner_name = request.user.email
-
+        owner_name = get_owner_display_name(request.user).replace(" (Owner)", "")
         owner_data = {
             "id": None,
             "user_id": request.user.id,
