@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from apps.group.models import Group, Person, GroupTransaction
+from apps.group.utils import get_owner_display_name
+from apps.group import messages
 
 
 class PersonDetailSerializer(serializers.ModelSerializer):
@@ -54,7 +56,7 @@ class PersonCreateSerializer(serializers.ModelSerializer):
         phone = attrs.get("phone")
 
         if not phone or not phone.strip():
-            raise serializers.ValidationError({"phone": "Phone cannot be empty."})
+            raise serializers.ValidationError({"phone": messages.PHONE_CANNOT_BE_EMPTY})
 
         phone = phone.strip()
 
@@ -62,9 +64,7 @@ class PersonCreateSerializer(serializers.ModelSerializer):
         # We check both active and soft-deleted persons to avoid IntegrityError
         if Person.objects.filter(group=group, phone__iexact=phone).exists():
             raise serializers.ValidationError(
-                {
-                    "phone": "A person with this phone number already exists in this group."
-                }
+                {"phone": messages.PHONE_ALREADY_IN_GROUP}
             )
 
         attrs["phone"] = phone
@@ -84,28 +84,18 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
     def get_split_between_names(self, obj):
         names = [p.name for p in obj.split_between.all()]
         if obj.include_owner:
-            owner_name = self._get_owner_name(obj.user)
-            names.append(owner_name)
+            names.append(get_owner_display_name(obj.user))
         return names
-
-    def _get_owner_name(self, user):
-        full_name = " ".join(
-            filter(
-                None, [getattr(user, "first_name", ""), getattr(user, "last_name", "")]
-            )
-        )
-        name = full_name if full_name.strip() else user.email
-        return name + " (Owner)"
 
     def get_to_person_name(self, obj):
         if obj.to_person:
             return obj.to_person.name
-        return self._get_owner_name(obj.user)
+        return get_owner_display_name(obj.user)
 
     def get_person_name(self, obj):
         if obj.person:
             return obj.person.name
-        return self._get_owner_name(obj.user)
+        return get_owner_display_name(obj.user)
 
     class Meta:
         model = GroupTransaction
@@ -140,7 +130,7 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
 
         # Ensure person belongs to group
         if person and group and person.group_id != group.id:
-            raise serializers.ValidationError("Person must belong to the group.")
+            raise serializers.ValidationError(messages.PERSON_NOT_IN_GROUP)
 
         # Ensure split participants belong to group
         split_between = attrs.get("split_between")
@@ -153,13 +143,13 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
 
         # Ensure to_person belongs to group
         if to_person and group and to_person.group_id != group.id:
-            raise serializers.ValidationError("To-Person must belong to the group.")
+            raise serializers.ValidationError(messages.TO_PERSON_NOT_IN_GROUP)
 
         # Category is compulsory for expense, but optional for income
         category = attrs.get("category")
         if type == "expense" and not category:
             raise serializers.ValidationError(
-                {"category": "Category is compulsory for expense transactions."}
+                {"category": messages.CATEGORY_REQUIRED_EXPENSE}
             )
 
         # Validation for Income (Settlement)
@@ -168,29 +158,21 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
             if person == to_person:
                 sender_label = person.name if person else "The Owner"
                 raise serializers.ValidationError(
-                    f"{sender_label} cannot send a settlement payment to themselves."
+                    messages.CANNOT_SETTLE_SELF.format(sender=sender_label)
                 )
 
-            # Optional: Check if amount exceeds settlement needed
             # We need current summary for this
             from apps.group.utils import calculate_group_summary
-            from apps.group.models import GroupTransaction
 
             transactions = GroupTransaction.objects.filter(group=group)
             summary = calculate_group_summary(
                 group, transactions, self.context["request"].user
             )
 
-            # Find the sender in member_summary
-            sender_name = None
             if person:
                 sender_name = person.name
             else:
-                user = self.context["request"].user
-                sender_name = " ".join(filter(None, [user.first_name, user.last_name]))
-                if not sender_name.strip():
-                    sender_name = user.email
-                sender_name += " (Owner)"
+                sender_name = get_owner_display_name(self.context["request"].user)
 
             member = next(
                 (m for m in summary["member_summary"] if m["name"] == sender_name), None
@@ -201,13 +183,15 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
                 # Settlement amount shouldn't exceed debt.
                 if net_balance >= -0.01:
                     raise serializers.ValidationError(
-                        f"{sender_name} does not owe any money to settle."
+                        messages.NO_DEBT_TO_SETTLE.format(sender=sender_name)
                     )
 
                 debt_amount = abs(net_balance)
                 if float(amount) > debt_amount + 0.01:
                     raise serializers.ValidationError(
-                        f"Amount {amount} exceeds the required settlement of {debt_amount}."
+                        messages.SETTLEMENT_EXCEEDS_DEBT.format(
+                            amount=amount, debt=debt_amount
+                        )
                     )
 
         return attrs

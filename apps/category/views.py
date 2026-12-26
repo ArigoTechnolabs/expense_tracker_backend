@@ -1,6 +1,6 @@
 from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.views import APIView
-from django.db.models import Sum
+from django.db.models import Sum, Q
 from apps.category.models import Category, Transaction
 from apps.category.serializers import (
     CategoryCreateSerializer,
@@ -11,18 +11,18 @@ from apps.category.serializers import (
 )
 from apps.common.utils import first_error_message, success_response, error_response
 from apps.common import messages
-from apps.goals.models import Goal
+from apps.goals.models import Goal, GoalEntry
+from apps.group.models import GroupTransaction
+from apps.category.utils import get_month_date_range
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from datetime import timedelta
-from django.db.models import Q
 from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
     OpenApiParameter,
     OpenApiTypes,
 )
-import calendar
 
 
 @extend_schema_view(
@@ -119,9 +119,10 @@ class CategoryRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         category = self.get_object()
         # Only allow updating name
         if "name" not in request.data:
-            return error_response(message="Only name field can be updated", status=400)
+            return error_response(
+                message=messages.CATEGORY_NAME_ONLY_UPDATE, status=400
+            )
 
-        # Check if new name conflicts with existing category of same type
         new_name = request.data.get("name").strip()
         if (
             Category.objects.filter(name__iexact=new_name, type=category.type)
@@ -129,7 +130,7 @@ class CategoryRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
             .exists()
         ):
             return error_response(
-                message="Category with this name already exists for this type",
+                message=messages.CATEGORY_NAME_ALREADY_EXISTS,
                 status=400,
             )
 
@@ -147,65 +148,6 @@ class CategoryRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         category.delete()  # HARD DELETE
 
         return success_response(message=messages.EXPENSE_CATEGORY_DELETED_SUCCESSFULLY)
-
-
-def get_month_date_range(request, default_to_current=True):
-    """
-    Helper function to determine the date range for filtering.
-    - If parameters provided, return (start_date, end_date).
-    - If no parameters AND default_to_current=True, return current month range.
-    - If no parameters AND default_to_current=False, return (None, None).
-    """
-    today = timezone.now().date()
-    start_date_param = request.query_params.get("start_date")
-    end_date_param = request.query_params.get("end_date")
-    month_param = request.query_params.get("month")
-    year_param = request.query_params.get("year")
-
-    # 1. Start and End Date Range
-    if start_date_param and end_date_param:
-        try:
-            start_date = timezone.datetime.strptime(start_date_param, "%Y-%m-%d").date()
-            end_date = timezone.datetime.strptime(end_date_param, "%Y-%m-%d").date()
-            return start_date, end_date
-        except (ValueError, TypeError):
-            pass
-
-    # Determine if any part of the month/year filter is provided
-    has_year = year_param is not None
-    has_month = month_param is not None
-
-    if has_year or has_month:
-        try:
-            year = int(year_param) if year_param else today.year
-        except (ValueError, TypeError):
-            year = today.year
-
-        if has_month:
-            try:
-                month = int(month_param)
-                if 1 <= month <= 12:
-                    last_day = calendar.monthrange(year, month)[1]
-                    start_date = today.replace(year=year, month=month, day=1)
-                    end_date = today.replace(year=year, month=month, day=last_day)
-                    return start_date, end_date
-            except (ValueError, TypeError):
-                pass
-
-        # If only year provided
-        start_date = today.replace(year=year, month=1, day=1)
-        end_date = today.replace(year=year, month=12, day=31)
-        return start_date, end_date
-
-    # No date parameters provided
-    if not default_to_current:
-        return None, None
-
-    # Default: Current Month
-    start_date = today.replace(day=1)
-    last_day = calendar.monthrange(today.year, today.month)[1]
-    end_date = today.replace(day=last_day)
-    return start_date, end_date
 
 
 class TransactionCreateView(ListCreateAPIView):
@@ -232,7 +174,7 @@ class TransactionCreateView(ListCreateAPIView):
         transaction = serializer.save()
 
         return success_response(
-            message="Transaction created successfully",
+            message=messages.TRANSACTION_CREATED_SUCCESSFULLY,
             data=TransactionSerializer(transaction).data,
         )
 
@@ -303,10 +245,6 @@ class TransactionCreateView(ListCreateAPIView):
         responses={200: TransactionListResponseSerializer},
     )
     def get(self, request, *args, **kwargs):
-        from apps.group.models import GroupTransaction
-        from apps.goals.models import GoalEntry
-        from django.db.models import Q
-
         # 1. Determine Date Range (Default: All time for transaction list)
         # Requirement: "by default now we have to show all transactions done till now"
         start_date, end_date = get_month_date_range(request, default_to_current=False)
@@ -548,27 +486,25 @@ class TransactionRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         transaction = serializer.save()
 
         return success_response(
-            message="Transaction updated successfully",
+            message=messages.TRANSACTION_UPDATED_SUCCESSFULLY,
             data=self.get_serializer(transaction).data,
         )
 
     def destroy(self, request, *args, **kwargs):
-        from apps.goals.models import GoalEntry
-
         is_goal_entry = request.query_params.get("is_goal_entry", "").lower() == "true"
         if is_goal_entry:
             entry_id = kwargs.get("id")
             try:
                 entry = GoalEntry.objects.get(id=entry_id, goal__user=request.user)
             except GoalEntry.DoesNotExist:
-                return error_response(message="Goal entry not found", status=404)
+                return error_response(message=messages.GOAL_ENTRY_NOT_FOUND, status=404)
             entry.delete()
-            return success_response(message="Goal entry deleted successfully")
+            return success_response(message=messages.GOAL_ENTRY_DELETED_SUCCESSFULLY)
 
         transaction = self.get_object()
         transaction.delete()
 
-        return success_response(message="Transaction deleted successfully")
+        return success_response(message=messages.TRANSACTION_DELETED_SUCCESSFULLY)
 
     @extend_schema(
         parameters=[
@@ -639,8 +575,6 @@ class FinancialSummaryView(APIView):
     )
     def get(self, request):
         user = request.user
-        from apps.group.models import GroupTransaction
-        from apps.goals.models import GoalEntry
 
         # Determine Date Range (Default: Current Month)
         start_date, end_date = get_month_date_range(request)
@@ -740,8 +674,6 @@ class DashboardView(APIView):
     )
     def get(self, request):
         user = request.user
-        from apps.group.models import GroupTransaction
-        from apps.goals.models import GoalEntry
 
         # Determine Date Range (Default: Current Month)
         # Requirement: "dashboard, it should be by default the transactions of the current month"

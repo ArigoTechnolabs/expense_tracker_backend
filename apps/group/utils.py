@@ -2,6 +2,15 @@ from django.db.models import Sum
 from collections import defaultdict
 
 
+def get_owner_display_name(user):
+    """
+    Returns the display name for the group owner.
+    e.g. "John Doe (Owner)" or "john@example.com (Owner)" if no name set.
+    """
+    full_name = " ".join(filter(None, [user.first_name, user.last_name]))
+    return (full_name if full_name.strip() else user.email) + " (Owner)"
+
+
 def calculate_group_summary(group, transactions, request_user):
     """
     Calculate group totals, member breakdown, and remaining settlements.
@@ -41,12 +50,7 @@ def calculate_group_summary(group, transactions, request_user):
     # ── Member setup ──────────────────────────────────────────────────────────
     people = Person.objects.filter(group=group)
 
-    owner_name = " ".join(
-        filter(None, [request_user.first_name, request_user.last_name])
-    )
-    if not owner_name.strip():
-        owner_name = request_user.email
-    full_owner_name = owner_name + " (Owner)"
+    full_owner_name = get_owner_display_name(request_user)
 
     # member_stats keyed by person_id (None = owner)
     member_stats = {}

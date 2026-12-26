@@ -12,7 +12,19 @@ from apps.group.serializers import (
     GroupTransactionSerializer,
 )
 from apps.common.utils import first_error_message, success_response, error_response
-from apps.group.utils import calculate_group_summary
+from apps.group.utils import calculate_group_summary, get_owner_display_name
+from apps.group import messages
+
+
+def get_group_or_error(group_id, user):
+    """
+    Fetch a Group owned by user, or return an error response.
+    Returns (group, None) on success, (None, error_response) on failure.
+    """
+    try:
+        return Group.objects.get(id=group_id, user=user), None
+    except Group.DoesNotExist:
+        return None, error_response(message=messages.GROUP_NOT_FOUND)
 
 
 class GroupCreateListView(ListCreateAPIView):
@@ -37,10 +49,10 @@ class GroupCreateListView(ListCreateAPIView):
             group = serializer.save()
         except IntegrityError as e:
             if "Duplicate entry" in str(e):
-                return error_response(message="Group with this name already exists.")
-            return error_response(message="Failed to create group.")
+                return error_response(message=messages.GROUP_ALREADY_EXISTS)
+            return error_response(message=messages.GROUP_CREATE_FAILED)
         return success_response(
-            message="Group created successfully",
+            message=messages.GROUP_CREATED,
             data=GroupCreateSerializer(group, context={"request": request}).data,
         )
 
@@ -62,13 +74,9 @@ class GroupRetrieveView(APIView):
         description="Retrieve a specific group with its summary and member breakdown.",
     )
     def get(self, request, group_id):
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message="Group not found")
-
-        # Get transactions for the group
-        from apps.group.models import GroupTransaction
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         transactions = GroupTransaction.objects.filter(group=group)
 
@@ -89,10 +97,9 @@ class GroupRetrieveView(APIView):
         """
         Update group name or photo.
         """
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message="Group not found")
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         serializer = GroupCreateSerializer(
             group, data=request.data, partial=True, context={"request": request}
@@ -106,11 +113,11 @@ class GroupRetrieveView(APIView):
             group = serializer.save()
         except IntegrityError as e:
             if "Duplicate entry" in str(e):
-                return error_response(message="Group with this name already exists.")
-            return error_response(message="Failed to update group.")
+                return error_response(message=messages.GROUP_ALREADY_EXISTS)
+            return error_response(message=messages.GROUP_UPDATE_FAILED)
 
         return success_response(
-            message="Group updated successfully",
+            message=messages.GROUP_UPDATED,
             data=GroupCreateSerializer(group, context={"request": request}).data,
         )
 
@@ -122,15 +129,13 @@ class GroupRetrieveView(APIView):
         """
         Delete group and all associated transactions/people (CASCADE).
         """
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message="Group not found")
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         # Cascade delete is handled by the model ForeignKey relationships
         group.delete()
-
-        return success_response(message="Group deleted successfully")
+        return success_response(message=messages.GROUP_DELETED)
 
 
 class PersonCreateListView(ListCreateAPIView):
@@ -156,10 +161,9 @@ class PersonCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message="Group not found")
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         # Support both single object and list of objects
         is_many = isinstance(request.data, list)
@@ -172,7 +176,7 @@ class PersonCreateListView(ListCreateAPIView):
                     item_copy["group"] = group_id
                     data.append(item_copy)
                 else:
-                    return error_response(message="Invalid data format in list")
+                    return error_response(message=messages.PERSON_INVALID_DATA_FORMAT)
         else:
             data = request.data.copy()
             data["group"] = group_id
@@ -186,11 +190,7 @@ class PersonCreateListView(ListCreateAPIView):
         person_or_people = serializer.save()
 
         return success_response(
-            message=(
-                "People added to group successfully"
-                if is_many
-                else "Person added to group successfully"
-            ),
+            message=messages.PEOPLE_ADDED if is_many else messages.PERSON_ADDED,
             data=PersonDetailSerializer(person_or_people, many=is_many).data,
         )
 
@@ -198,21 +198,14 @@ class PersonCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)  # noqa: F841
-        except Group.DoesNotExist:
-            return error_response(message="Group not found")
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         queryset = self.get_queryset()
         serializer = self.get_serializer(queryset, many=True)
 
-        # Add owner as a virtual person in the list
-        owner_name = " ".join(
-            filter(None, [request.user.first_name, request.user.last_name])
-        )
-        if not owner_name.strip():
-            owner_name = request.user.email
-
+        owner_name = get_owner_display_name(request.user).replace(" (Owner)", "")
         owner_data = {
             "id": None,
             "user_id": request.user.id,
@@ -245,7 +238,7 @@ class PersonRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         try:
             person = self.get_object()
         except Person.DoesNotExist:
-            return error_response(message="Person not found")
+            return error_response(message=messages.PERSON_NOT_FOUND)
 
         serializer = self.get_serializer(person)
         return success_response(data=serializer.data)
@@ -254,7 +247,7 @@ class PersonRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         try:
             person = self.get_object()
         except Person.DoesNotExist:
-            return error_response(message="Person not found")
+            return error_response(message=messages.PERSON_NOT_FOUND)
 
         # Only allow updating name
         data = request.data.copy()
@@ -267,7 +260,7 @@ class PersonRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         person = serializer.save()
 
         return success_response(
-            message="Person updated successfully",
+            message=messages.PERSON_UPDATED,
             data=self.get_serializer(person).data,
         )
 
@@ -275,11 +268,11 @@ class PersonRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         try:
             person = self.get_object()
         except Person.DoesNotExist:
-            return error_response(message="Person not found")
+            return error_response(message=messages.PERSON_NOT_FOUND)
 
         person.delete()
 
-        return success_response(message="Person deleted successfully")
+        return success_response(message=messages.PERSON_DELETED)
 
 
 class GroupTransactionCreateListView(ListCreateAPIView):
@@ -300,10 +293,9 @@ class GroupTransactionCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)  # noqa: F841
-        except Group.DoesNotExist:
-            return error_response(message="Group not found")
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         data = request.data.copy()
         data["group"] = group_id
@@ -317,7 +309,7 @@ class GroupTransactionCreateListView(ListCreateAPIView):
         transaction = serializer.save()
 
         return success_response(
-            message="Group transaction created successfully",
+            message=messages.TRANSACTION_CREATED,
             data=GroupTransactionSerializer(transaction).data,
         )
 
@@ -325,10 +317,9 @@ class GroupTransactionCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message="Group not found")
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         # Get all transactions for the group
         queryset = self.get_queryset()
@@ -361,7 +352,7 @@ class GroupTransactionRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         try:
             transaction = self.get_object()
         except GroupTransaction.DoesNotExist:
-            return error_response(message="Transaction not found")
+            return error_response(message=messages.TRANSACTION_NOT_FOUND)
 
         serializer = self.get_serializer(transaction)
         return success_response(data=serializer.data)
@@ -370,7 +361,7 @@ class GroupTransactionRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         try:
             transaction = self.get_object()
         except GroupTransaction.DoesNotExist:
-            return error_response(message="Transaction not found")
+            return error_response(message=messages.TRANSACTION_NOT_FOUND)
 
         data = request.data.copy()
         # Prevent updating type
@@ -386,7 +377,7 @@ class GroupTransactionRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         transaction = serializer.save()
 
         return success_response(
-            message="Transaction updated successfully",
+            message=messages.TRANSACTION_UPDATED,
             data=self.get_serializer(transaction).data,
         )
 
@@ -394,7 +385,7 @@ class GroupTransactionRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         try:
             transaction = self.get_object()
         except GroupTransaction.DoesNotExist:
-            return error_response(message="Transaction not found")
+            return error_response(message=messages.TRANSACTION_NOT_FOUND)
 
         # Delete the group transaction
         transaction.delete()
@@ -403,4 +394,4 @@ class GroupTransactionRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
 
         GoalEntry.objects.filter(id=transaction.id).delete()
 
-        return success_response(message="Transaction deleted successfully")
+        return success_response(message=messages.TRANSACTION_DELETED)

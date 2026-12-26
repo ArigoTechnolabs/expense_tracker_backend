@@ -3,6 +3,7 @@ from rest_framework.permissions import IsAuthenticated
 from apps.common.utils import first_error_message, success_response, error_response
 from .models import Goal, GoalCategory, GoalEntry
 from .serializers import GoalSerializer, GoalCategorySerializer, GoalEntrySerializer
+from apps.goals import messages
 
 
 class GoalCategoryListCreateView(ListCreateAPIView):
@@ -21,7 +22,7 @@ class GoalCategoryListCreateView(ListCreateAPIView):
 
         category = serializer.save()
         return success_response(
-            message="Goal category created successfully",
+            message=messages.GOAL_CATEGORY_CREATED,
             data=self.get_serializer(category).data,
         )
 
@@ -54,14 +55,14 @@ class GoalCategoryRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
 
         category = serializer.save()
         return success_response(
-            message="Goal category updated successfully",
+            message=messages.GOAL_CATEGORY_UPDATED,
             data=self.get_serializer(category).data,
         )
 
     def destroy(self, request, *args, **kwargs):
         category = self.get_object()
         category.delete()
-        return success_response(message="Goal category deleted successfully")
+        return success_response(message=messages.GOAL_CATEGORY_DELETED)
 
 
 class GoalListCreateView(ListCreateAPIView):
@@ -82,7 +83,7 @@ class GoalListCreateView(ListCreateAPIView):
 
         goal = serializer.save()
         return success_response(
-            message="Goal created successfully", data=self.get_serializer(goal).data
+            message=messages.GOAL_CREATED, data=self.get_serializer(goal).data
         )
 
     def list(self, request, *args, **kwargs):
@@ -116,13 +117,13 @@ class GoalRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
 
         goal = serializer.save()
         return success_response(
-            message="Goal updated successfully", data=self.get_serializer(goal).data
+            message=messages.GOAL_UPDATED, data=self.get_serializer(goal).data
         )
 
     def destroy(self, request, *args, **kwargs):
         goal = self.get_object()
         goal.delete()
-        return success_response(message="Goal deleted successfully")
+        return success_response(message=messages.GOAL_DELETED)
 
 
 class GoalEntryListCreateView(ListCreateAPIView):
@@ -144,13 +145,11 @@ class GoalEntryListCreateView(ListCreateAPIView):
         # Verify the goal belongs to the user
         goal = serializer.validated_data["goal"]
         if goal.user != request.user:
-            return error_response(
-                message="You do not have permission to add entries to this goal."
-            )
+            return error_response(message=messages.GOAL_NO_PERMISSION)
 
         entry = serializer.save()
         return success_response(
-            message="Savings entry added successfully",
+            message=messages.SAVINGS_ENTRY_ADDED,
             data=self.get_serializer(entry).data,
         )
 
@@ -192,17 +191,15 @@ class GoalEntryRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
         if "goal" in serializer.validated_data:
             goal = serializer.validated_data["goal"]
             if goal.user != request.user:
-                return error_response(
-                    message="You do not have permission to use this goal."
-                )
+                return error_response(message=messages.GOAL_ENTRY_NO_PERMISSION)
 
         entry = serializer.save()
         return success_response(
-            message="Savings entry updated successfully",
+            message=messages.SAVINGS_ENTRY_UPDATED,
             data=self.get_serializer(entry).data,
         )
 
     def destroy(self, request, *args, **kwargs):
         entry = self.get_object()
         entry.delete()
-        return success_response(message="Savings entry deleted successfully")
+        return success_response(message=messages.SAVINGS_ENTRY_DELETED)
