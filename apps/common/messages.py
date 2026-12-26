@@ -28,4 +28,16 @@ EXPENSE_CATEGORY_CREATED_SUCCESSFULLY = "Expense category created successfully."
 EXPENSE_CATEGORY_ALREADY_EXISTS = "Expense category already exists."
 EXPENSE_CATEGORY_UPDATED_SUCCESSFULLY = "Expense category updated successfully."
 EXPENSE_CATEGORY_DELETED_SUCCESSFULLY = "Expense category deleted successfully."
-EXPENSE_CATEGORY_ALREADY_EXISTS = "Expense category already exists."
+
+# ── Category ──────────────────────────────────────────────────────────────────
+CATEGORY_NAME_ONLY_UPDATE = "Only name field can be updated"
+CATEGORY_NAME_ALREADY_EXISTS = "Category with this name already exists for this type"
+CATEGORY_TYPE_MISMATCH = "Category type must match transaction type."
+CATEGORY_NAME_TYPE_EXISTS = "Category with this name and type already exists."
+
+# ── Transaction ───────────────────────────────────────────────────────────────
+TRANSACTION_CREATED_SUCCESSFULLY = "Transaction created successfully"
+TRANSACTION_UPDATED_SUCCESSFULLY = "Transaction updated successfully"
+TRANSACTION_DELETED_SUCCESSFULLY = "Transaction deleted successfully"
+GOAL_ENTRY_NOT_FOUND = "Goal entry not found"
+GOAL_ENTRY_DELETED_SUCCESSFULLY = "Goal entry deleted successfully"

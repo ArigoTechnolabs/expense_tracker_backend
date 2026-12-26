@@ -16,6 +16,17 @@ from apps.group.utils import calculate_group_summary, get_owner_display_name
 from apps.group import messages
 
 
+def get_group_or_error(group_id, user):
+    """
+    Fetch a Group owned by user, or return an error response.
+    Returns (group, None) on success, (None, error_response) on failure.
+    """
+    try:
+        return Group.objects.get(id=group_id, user=user), None
+    except Group.DoesNotExist:
+        return None, error_response(message=messages.GROUP_NOT_FOUND)
+
+
 class GroupCreateListView(ListCreateAPIView):
     """
     Create and list groups for logged-in user.
@@ -63,10 +74,9 @@ class GroupRetrieveView(APIView):
         description="Retrieve a specific group with its summary and member breakdown.",
     )
     def get(self, request, group_id):
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message=messages.GROUP_NOT_FOUND)
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         transactions = GroupTransaction.objects.filter(group=group)
 
@@ -87,10 +97,9 @@ class GroupRetrieveView(APIView):
         """
         Update group name or photo.
         """
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message=messages.GROUP_NOT_FOUND)
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         serializer = GroupCreateSerializer(
             group, data=request.data, partial=True, context={"request": request}
@@ -120,10 +129,9 @@ class GroupRetrieveView(APIView):
         """
         Delete group and all associated transactions/people (CASCADE).
         """
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message=messages.GROUP_NOT_FOUND)
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         # Cascade delete is handled by the model ForeignKey relationships
         group.delete()
@@ -153,10 +161,9 @@ class PersonCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message=messages.GROUP_NOT_FOUND)
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         # Support both single object and list of objects
         is_many = isinstance(request.data, list)
@@ -191,10 +198,9 @@ class PersonCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)  # noqa: F841
-        except Group.DoesNotExist:
-            return error_response(message=messages.GROUP_NOT_FOUND)
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         queryset = self.get_queryset()
         serializer = self.get_serializer(queryset, many=True)
@@ -287,10 +293,9 @@ class GroupTransactionCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)  # noqa: F841
-        except Group.DoesNotExist:
-            return error_response(message=messages.GROUP_NOT_FOUND)
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         data = request.data.copy()
         data["group"] = group_id
@@ -312,10 +317,9 @@ class GroupTransactionCreateListView(ListCreateAPIView):
         group_id = kwargs.get("group_id")
 
         # Verify group exists and belongs to user
-        try:
-            group = Group.objects.get(id=group_id, user=request.user)
-        except Group.DoesNotExist:
-            return error_response(message=messages.GROUP_NOT_FOUND)
+        group, err = get_group_or_error(group_id, request.user)
+        if err:
+            return err
 
         # Get all transactions for the group
         queryset = self.get_queryset()

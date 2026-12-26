@@ -84,22 +84,18 @@ class GroupTransactionSerializer(serializers.ModelSerializer):
     def get_split_between_names(self, obj):
         names = [p.name for p in obj.split_between.all()]
         if obj.include_owner:
-            owner_name = self._get_owner_name(obj.user)
-            names.append(owner_name)
+            names.append(get_owner_display_name(obj.user))
         return names
-
-    def _get_owner_name(self, user):
-        return get_owner_display_name(user)
 
     def get_to_person_name(self, obj):
         if obj.to_person:
             return obj.to_person.name
-        return self._get_owner_name(obj.user)
+        return get_owner_display_name(obj.user)
 
     def get_person_name(self, obj):
         if obj.person:
             return obj.person.name
-        return self._get_owner_name(obj.user)
+        return get_owner_display_name(obj.user)
 
     class Meta:
         model = GroupTransaction

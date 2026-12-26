@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from apps.category.models import Category, Transaction
+from apps.common import messages
 
 
 class CategoryCreateSerializer(serializers.ModelSerializer):
@@ -16,9 +17,7 @@ class CategoryCreateSerializer(serializers.ModelSerializer):
         name = attrs.get("name")
         type_value = attrs.get("type")
         if Category.objects.filter(name__iexact=name, type=type_value).exists():
-            raise serializers.ValidationError(
-                "Category with this name and type already exists."
-            )
+            raise serializers.ValidationError(messages.CATEGORY_NAME_TYPE_EXISTS)
         return attrs
 
     def validate_name(self, value):
@@ -66,9 +65,7 @@ class TransactionSerializer(serializers.ModelSerializer):
         category = attrs.get("category")
         transaction_type = attrs.get("type")
         if category and transaction_type and category.type != transaction_type:
-            raise serializers.ValidationError(
-                "Category type must match transaction type."
-            )
+            raise serializers.ValidationError(messages.CATEGORY_TYPE_MISMATCH)
         return attrs
 
     def create(self, validated_data):
