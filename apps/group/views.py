@@ -80,8 +80,6 @@ class GroupRetrieveView(APIView):
 
         return success_response(data=group_data)
 
-        return success_response(data=group_data)
-
     @extend_schema(
         request=GroupCreateSerializer,
         responses={200: GroupCreateSerializer},
