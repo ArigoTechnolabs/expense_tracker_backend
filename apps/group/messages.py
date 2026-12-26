@@ -1,0 +1,30 @@
+# ── Group ─────────────────────────────────────────────────────────────────────
+GROUP_CREATED = "Group created successfully"
+GROUP_UPDATED = "Group updated successfully"
+GROUP_DELETED = "Group deleted successfully"
+GROUP_NOT_FOUND = "Group not found"
+GROUP_ALREADY_EXISTS = "Group with this name already exists."
+GROUP_CREATE_FAILED = "Failed to create group."
+GROUP_UPDATE_FAILED = "Failed to update group."
+
+# ── Person ────────────────────────────────────────────────────────────────────
+PERSON_ADDED = "Person added to group successfully"
+PEOPLE_ADDED = "People added to group successfully"
+PERSON_UPDATED = "Person updated successfully"
+PERSON_DELETED = "Person deleted successfully"
+PERSON_NOT_FOUND = "Person not found"
+PERSON_INVALID_DATA_FORMAT = "Invalid data format in list"
+PHONE_CANNOT_BE_EMPTY = "Phone cannot be empty."
+PHONE_ALREADY_IN_GROUP = "A person with this phone number already exists in this group."
+PERSON_NOT_IN_GROUP = "Person must belong to the group."
+TO_PERSON_NOT_IN_GROUP = "To-Person must belong to the group."
+
+# ── Group Transaction ─────────────────────────────────────────────────────────
+TRANSACTION_CREATED = "Group transaction created successfully"
+TRANSACTION_UPDATED = "Transaction updated successfully"
+TRANSACTION_DELETED = "Transaction deleted successfully"
+TRANSACTION_NOT_FOUND = "Transaction not found"
+CATEGORY_REQUIRED_EXPENSE = "Category is compulsory for expense transactions."
+CANNOT_SETTLE_SELF = "{sender} cannot send a settlement payment to themselves."
+NO_DEBT_TO_SETTLE = "{sender} does not owe any money to settle."
+SETTLEMENT_EXCEEDS_DEBT = "Amount {amount} exceeds the required settlement of {debt}."

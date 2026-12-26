@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 from .models import Goal, GoalCategory, GoalEntry
+from apps.goals import messages
 
 
 class GoalCategorySerializer(serializers.ModelSerializer):
@@ -43,7 +44,7 @@ class GoalSerializer(serializers.ModelSerializer):
 
     def validate_expected_date(self, value):
         if value <= timezone.now().date():
-            raise serializers.ValidationError("Expected date must be in the future.")
+            raise serializers.ValidationError(messages.EXPECTED_DATE_FUTURE)
         return value
 
     def create(self, validated_data):
